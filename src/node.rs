@@ -1,0 +1,129 @@
+//! Node.js bindings. They only convert types and errors; the repair logic lives in
+//! [`crate::repair`].
+
+use napi::bindgen_prelude::{Function, JsObjectValue, Object, Unknown};
+use napi::{Env, Error, Status};
+use napi_derive::napi;
+
+use crate::repair::{ErrorCode, RepairError, RepairOptions, Repaired, repair};
+
+/// Options accepted by `repairJson`; every field is optional.
+#[napi(object)]
+pub struct RepairOptionsJs {
+    /// Largest accepted input in bytes.
+    pub max_length: Option<u32>,
+    /// Deepest accepted nesting.
+    pub max_depth: Option<u32>,
+    /// Most fixes one call may report.
+    pub max_fixes: Option<u32>,
+    /// Whether cut input may be closed.
+    pub allow_truncation: Option<bool>,
+}
+
+/// One fix as exposed to `JavaScript`.
+#[napi(object)]
+pub struct FixJs {
+    /// The kind of the fix.
+    pub kind: String,
+    /// Position in the input, counted in UTF-16 code units.
+    pub offset: u32,
+    /// A short description of the fix.
+    pub detail: String,
+}
+
+fn widen(value: u32) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+/// Converts the `JavaScript` options into engine options.
+#[must_use]
+pub fn options_from_js(options: Option<RepairOptionsJs>) -> RepairOptions {
+    let defaults = RepairOptions::default();
+    let Some(given) = options else {
+        return defaults;
+    };
+    RepairOptions {
+        max_length: given.max_length.map_or(defaults.max_length, widen),
+        max_depth: given.max_depth.map_or(defaults.max_depth, widen),
+        max_fixes: given.max_fixes.map_or(defaults.max_fixes, widen),
+        allow_truncation: given.allow_truncation.unwrap_or(defaults.allow_truncation),
+    }
+}
+
+/// Converts the fixes of a repair into their `JavaScript` shape.
+#[must_use]
+pub fn fixes_to_js(repaired: &Repaired) -> Vec<FixJs> {
+    let mut out = Vec::with_capacity(repaired.fixes.len());
+    for fix in &repaired.fixes {
+        out.push(FixJs {
+            kind: fix.kind.as_str().to_string(),
+            offset: u32::try_from(fix.offset).unwrap_or(u32::MAX),
+            detail: fix.detail.to_string(),
+        });
+    }
+    out
+}
+
+/// Builds the `Error` thrown to `JavaScript`; its message starts with the code.
+#[must_use]
+pub fn error_to_napi(error: &RepairError) -> Error {
+    Error::new(Status::GenericFailure, error.to_string())
+}
+
+/// Tells whether `tryRepairJson` answers `null` instead of throwing for this error.
+#[must_use]
+pub fn is_soft_failure(error: &RepairError) -> bool {
+    matches!(error.code, ErrorCode::Unrepairable)
+}
+
+fn build_result<'env>(env: &'env Env, repaired: &Repaired) -> napi::Result<Object<'env>> {
+    let global = env.get_global()?;
+    let json: Object<'env> = global.get_named_property("JSON")?;
+    let parse: Function<'env, String, Unknown<'env>> = json.get_named_property("parse")?;
+    let value: Unknown<'env> = parse.call(repaired.text.clone())?;
+    let mut result = Object::new(env)?;
+    result.set("value", value)?;
+    result.set("text", repaired.text.clone())?;
+    result.set("fixes", fixes_to_js(repaired))?;
+    Ok(result)
+}
+
+/// Repairs `text` and returns `{ value, text, fixes }`; `value` comes from the `JSON.parse`
+/// of the engine.
+///
+/// # Errors
+///
+/// Throws an `Error` whose message starts with the error code and holds the offset.
+#[napi(js_name = "repairJson")]
+pub fn repair_json(
+    env: &Env,
+    text: String,
+    options: Option<RepairOptionsJs>,
+) -> napi::Result<Object<'_>> {
+    let result = repair(&text, &options_from_js(options));
+    drop(text);
+    match result {
+        Ok(repaired) => build_result(env, &repaired),
+        Err(error) => Err(error_to_napi(&error)),
+    }
+}
+
+/// Like `repairJson`, but answers `null` for input that cannot be repaired.
+///
+/// # Errors
+///
+/// Throws for limit errors (`INPUT_TOO_LARGE`, `MAX_DEPTH`, `TOO_MANY_FIXES`).
+#[napi(js_name = "tryRepairJson")]
+pub fn try_repair_json(
+    env: &Env,
+    text: String,
+    options: Option<RepairOptionsJs>,
+) -> napi::Result<Option<Object<'_>>> {
+    let result = repair(&text, &options_from_js(options));
+    drop(text);
+    match result {
+        Ok(repaired) => build_result(env, &repaired).map(Some),
+        Err(error) if is_soft_failure(&error) => Ok(None),
+        Err(error) => Err(error_to_napi(&error)),
+    }
+}

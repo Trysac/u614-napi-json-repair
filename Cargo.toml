@@ -20,12 +20,15 @@ path = "src/lib.rs"
 conformance = []
 
 [dependencies]
+napi = ">=3,<4"
+napi-derive = ">=3,<4"
+serde_json = ">=1,<2"
 
 [dev-dependencies]
-proptest = { version = "1", default-features = false, features = ["std"] }
+proptest = { version = ">=1,<2", default-features = false, features = ["std"] }
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 # missing_docs is set in src/lib.rs: here it would also apply to every test crate under tests/.
 
 [lints.clippy]

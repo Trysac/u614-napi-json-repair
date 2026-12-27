@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Rust core and Node.js binding (`repairJson`, `tryRepairJson`) that repair broken JSON from language models and report every fix with kind, UTF-16 offset and detail.
 - Initial project structure from the factory utility template.

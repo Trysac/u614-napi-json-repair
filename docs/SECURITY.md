@@ -2,23 +2,25 @@
 
 ## Threat model
 
-`trysac-napi-json-repair` is a pure library without I/O. The main risks are:
+`napi-json-repair` has no I/O in its core. The Node.js binding receives strings from the calling JavaScript code and returns values to it.
 
-- **Supply chain**: a compromised dependency or CI action. Mitigation: standard library only,
-  `Cargo.lock` with crates.io checksums and `--locked` builds, `cargo-audit` (RustSec) and
-  OSV-Scanner in the gates, Dependabot weekly updates, actions pinned by commit SHA, minimal
-  workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: memory unsafety, disabled TLS verification, command injection. Mitigation:
-  `unsafe_code = "forbid"` in `Cargo.toml`, clippy with `-D warnings`, and the factory's Semgrep
-  rules (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and return
-  explicit errors; never panic on input; never spawn a shell with untrusted data.
+Defended:
+
+- Input size: `max_length` (bytes) is checked before parsing, and larger input fails with `INPUT_TOO_LARGE`.
+- Nesting: the parser keeps open containers on a heap stack, not the call stack. `max_depth` is capped at 4096, so deep input fails with `MAX_DEPTH`. The writer is iterative too.
+- Fix count: `max_fixes` bounds how many fixes one call may report (`TOO_MANY_FIXES`).
+- Error messages hold only the code and the offset, never the input text.
+- Invalid escapes and lone surrogate escapes are rejected instead of being decoded silently.
+
+Not defended:
+
+- Content: a repaired value is well-formed JSON, but it is not checked against any schema, and wrong content produced by a model is kept.
+- Duplicate keys: the last value silently replaces the first. A `duplicate-key` fix is reported.
+- Numbers: precision loss and out-of-range values are reported as fixes, but the repaired value is still returned.
+- Limits are set by the caller: `max_length` and `max_fixes` have defaults of 1000000 bytes and 10000 fixes, and a caller may raise them.
+- The Node.js binding runs inside the host process and has no sandbox or authentication.
+- The Node.js binding is not covered by `cargo test`.
 
 ## Publishing
 
-Releases are git tags; publishing to crates.io needs a registry token, which is never stored in the
-repository.
-
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+The package is not published to any registry. No publishing credential is used or stored by this repository.
