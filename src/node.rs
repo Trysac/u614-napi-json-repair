@@ -1,11 +1,13 @@
 //! Node.js bindings. They only convert types and errors; the repair logic lives in
 //! [`crate::repair`].
 
-use napi::bindgen_prelude::{Array, Function, JsObjectValue, Object, Unknown};
+use std::fmt::Write as _;
+
+use napi::bindgen_prelude::{Function, JsObjectValue, Object, Unknown};
 use napi::{Env, Error, Status};
 use napi_derive::napi;
 
-use crate::repair::{ErrorCode, RepairError, RepairOptions, Repaired, repair};
+use crate::repair::{ErrorCode, RepairError, RepairOptions, Repaired, repair, write_string};
 
 /// Options accepted by `repairJson`; every field is optional.
 #[napi(object)]
@@ -92,30 +94,90 @@ pub fn is_soft_failure(error: &RepairError) -> bool {
     matches!(error.code, ErrorCode::Unrepairable | ErrorCode::EmptyInput)
 }
 
-/// Builds the JavaScript array of fixes directly, without the intermediate Rust copies.
-fn fixes_array<'env>(env: &'env Env, repaired: &Repaired) -> napi::Result<Array<'env>> {
-    let mut array = env.create_array(u32::try_from(repaired.fixes.len()).unwrap_or(u32::MAX))?;
+/// Serializes the fixes as one JSON array string with the same shape as `fixes_to_js`:
+/// `kind`, `offset` and `detail`, in that order, with no absent fields.
+fn fixes_json(repaired: &Repaired) -> String {
+    let mut out = String::with_capacity(repaired.fixes.len() * 48 + 2);
+    out.push('[');
     for (index, fix) in repaired.fixes.iter().enumerate() {
-        let mut item = Object::new(env)?;
-        item.set("kind", env.create_string(fix.kind.as_str())?)?;
-        item.set("offset", u32::try_from(fix.offset).unwrap_or(u32::MAX))?;
-        item.set("detail", env.create_string(fix.detail)?)?;
-        array.set(u32::try_from(index).unwrap_or(u32::MAX), item)?;
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"kind\":");
+        write_string(&mut out, fix.kind.as_str());
+        let offset = u32::try_from(fix.offset).unwrap_or(u32::MAX);
+        // Writing an integer into a String cannot fail.
+        let _ = write!(out, ",\"offset\":{offset},\"detail\":");
+        write_string(&mut out, fix.detail);
+        out.push('}');
     }
-    Ok(array)
+    out.push(']');
+    out
 }
 
 fn build_result<'env>(env: &'env Env, repaired: Repaired) -> napi::Result<Object<'env>> {
-    let fixes = fixes_array(env, &repaired)?;
     let global = env.get_global()?;
     let json: Object<'env> = global.get_named_property("JSON")?;
     let parse: Function<'env, String, Unknown<'env>> = json.get_named_property("parse")?;
     let value: Unknown<'env> = parse.call(repaired.text.clone())?;
+    let fixes: Unknown<'env> = parse.call(fixes_json(&repaired))?;
     let mut result = Object::new(env)?;
     result.set("value", value)?;
     result.set("text", repaired.text)?;
     result.set("fixes", fixes)?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fixes_json, fixes_to_js};
+    use crate::repair::{Fix, FixKind, Repaired};
+
+    #[test]
+    fn json_string_matches_struct_shape() {
+        let details = [
+            "plain",
+            "quote \" and backslash \\",
+            "control \u{1} \u{8} \u{c} \n \r \t end",
+            "non-ASCII é 日本 😀 and U+2028 \u{2028}",
+            "",
+        ];
+        let fixes: Vec<Fix> = details
+            .iter()
+            .enumerate()
+            .map(|(offset, detail)| Fix {
+                kind: FixKind::Strip,
+                offset: offset * 7,
+                detail,
+            })
+            .collect();
+        let repaired = Repaired {
+            text: String::from("[]"),
+            fixes,
+        };
+        let parsed: serde_json::Value =
+            serde_json::from_str(&fixes_json(&repaired)).expect("valid JSON");
+        let expected: Vec<serde_json::Value> = fixes_to_js(&repaired)
+            .into_iter()
+            .map(|fix| {
+                serde_json::json!({
+                    "kind": fix.kind,
+                    "offset": fix.offset,
+                    "detail": fix.detail,
+                })
+            })
+            .collect();
+        assert_eq!(parsed, serde_json::Value::Array(expected));
+    }
+
+    #[test]
+    fn empty_fix_list_is_empty_array() {
+        let repaired = Repaired {
+            text: String::from("{}"),
+            fixes: Vec::new(),
+        };
+        assert_eq!(fixes_json(&repaired), "[]");
+    }
 }
 
 /// Repairs `text` and returns `{ value, text, fixes }`; `value` comes from the `JSON.parse`

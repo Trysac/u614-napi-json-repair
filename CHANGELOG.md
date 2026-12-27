@@ -14,4 +14,4 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Faster repair of objects with many members: keys are indexed only past 16 members, and the output text is no longer copied in the Node binding. Behaviour and public API are unchanged. The README performance table now reports the core, TS and napi layers separately.
+- Faster repair of objects with many members: keys are indexed only past 16 members, the output text is no longer copied in the Node binding, and the fixes are serialized once in Rust and parsed by the engine's `JSON.parse`. Behaviour and public API are unchanged. The README performance table now reports the core, TS and napi layers separately.

@@ -999,7 +999,7 @@ fn hex_digit(v: u32) -> char {
 }
 
 /// Writes a string the way `JSON.stringify` does.
-fn write_string(out: &mut String, text: &str) {
+pub(crate) fn write_string(out: &mut String, text: &str) {
     out.push('"');
     for ch in text.chars() {
         let short = match ch {

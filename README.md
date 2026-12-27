@@ -115,13 +115,13 @@ Measured on one machine, same session, with three layers timed separately: the p
 
 | Input | TS json-repair, ms per call | Pure Rust core, ms per call | this crate (napi), ms per call | TS time / napi time |
 | --- | ---: | ---: | ---: | ---: |
-| small | 0.0023 | 0.0022 | 0.0104 | 0.22x |
-| medium | 0.5886 | 0.4307 | 1.4383 | 0.41x |
-| large | 25.8008 | 26.3058 | 74.8003 | 0.34x |
+| small | 0.0015 | 0.0025 | 0.0064 | 0.23x |
+| medium | 0.4430 | 0.4747 | 0.7865 | 0.56x |
+| large | 24.4765 | 27.7409 | 52.4486 | 0.47x |
 
-Before the work in this section (commit `ad9f3af`, same method and inputs): core small 0.0038, medium 0.8125, large 42.5643 ms; napi small 0.0129, medium 1.9294, large 109.6731 ms. Changes since: objects build their key index only past 16 members (`src/repair.rs`), the output text is no longer cloned in `build_result` (`src/node.rs`), and the fixes array is built directly with napi objects (`fixes_array` in `src/node.rs`).
+Before the work in this section (commit `ad9f3af`, same method and inputs): core small 0.0038, medium 0.8125, large 42.5643 ms; napi small 0.0129, medium 1.9294, large 109.6731 ms. Changes since: objects build their key index only past 16 members (`src/repair.rs`), the output text is no longer cloned in `build_result` (`src/node.rs`), and the fixes are serialized once to a JSON string in Rust and parsed by the engine's `JSON.parse` (`fixes_json` in `src/node.rs`). The previous napi build (commit `d94db29`, built objects one by one) measured large 71.0 ms in a separate same-session run, against 47.3 ms for this build in that run.
 
-Where the time goes: the core is now as fast as json-repair at medium and large. On large, the napi layer adds about 48 ms, and that cost is creating 80 001 JavaScript objects with three properties each, which the result shape requires. `JSON.parse` of the output adds about 2 ms. This crate is slower than json-repair for every size measured here, and this table does not show a way to close that gap without changing the `fixes` result shape. That is inferred from the breakdown, not measured in isolation.
+Where the time goes: the core is about as fast as json-repair at medium and large (it is within 15 % at both sizes in this run). The napi layer adds about 25 ms on large over the core. This crate is slower than json-repair for every size measured here. Building the 80 001 fix objects directly was the largest single cost before this change; the JSON-string path removes most of it, but the remaining overhead is at the boundary and in `JSON.parse`, which is not measured in isolation with this build. Passing the input in and returning the text are each under 0.4 ms on large.
 
 Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable, json-repair from the `u002` repository loaded with `--experimental-strip-types`. The napi binary was built with `cargo rustc --locked --release --lib --crate-type cdylib` and loaded as `napi_json_repair.node`. The ratio is json-repair time divided by this crate's time: a ratio below 1 means this crate is slower.
 
