@@ -10,12 +10,12 @@ use crate::repair::{ErrorCode, RepairError, RepairOptions, Repaired, repair};
 /// Options accepted by `repairJson`; every field is optional.
 #[napi(object)]
 pub struct RepairOptionsJs {
-    /// Largest accepted input in bytes.
-    pub max_length: Option<u32>,
-    /// Deepest accepted nesting.
-    pub max_depth: Option<u32>,
-    /// Most fixes one call may report.
-    pub max_fixes: Option<u32>,
+    /// Largest accepted input in bytes. Values that are not positive integers use the default.
+    pub max_length: Option<f64>,
+    /// Deepest accepted nesting. Values that are not positive integers use the default.
+    pub max_depth: Option<f64>,
+    /// Most fixes one call may report. Values that are not positive integers use the default.
+    pub max_fixes: Option<f64>,
     /// Whether cut input may be closed.
     pub allow_truncation: Option<bool>,
 }
@@ -31,8 +31,24 @@ pub struct FixJs {
     pub detail: String,
 }
 
-fn widen(value: u32) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
+/// Keeps a positive integer option as `usize`; any other value gives `default`, as in `json-repair`.
+/// Integers above `u32::MAX` are kept as `usize::MAX`.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is checked to be an integer of at least 1 and is clamped to u32::MAX before the cast"
+)]
+fn positive_or(value: Option<f64>, default: usize) -> usize {
+    match value {
+        Some(v) if v.is_finite() && v >= 1.0 && v.fract() == 0.0 => {
+            if v > f64::from(u32::MAX) {
+                usize::MAX
+            } else {
+                v as usize
+            }
+        }
+        _ => default,
+    }
 }
 
 /// Converts the `JavaScript` options into engine options.
@@ -43,9 +59,9 @@ pub fn options_from_js(options: Option<RepairOptionsJs>) -> RepairOptions {
         return defaults;
     };
     RepairOptions {
-        max_length: given.max_length.map_or(defaults.max_length, widen),
-        max_depth: given.max_depth.map_or(defaults.max_depth, widen),
-        max_fixes: given.max_fixes.map_or(defaults.max_fixes, widen),
+        max_length: positive_or(given.max_length, defaults.max_length),
+        max_depth: positive_or(given.max_depth, defaults.max_depth),
+        max_fixes: positive_or(given.max_fixes, defaults.max_fixes),
         allow_truncation: given.allow_truncation.unwrap_or(defaults.allow_truncation),
     }
 }

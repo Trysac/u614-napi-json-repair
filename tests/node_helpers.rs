@@ -13,9 +13,9 @@ fn options_default_when_absent() {
 #[test]
 fn options_override_every_field() {
     let given = RepairOptionsJs {
-        max_length: Some(10),
-        max_depth: Some(2),
-        max_fixes: Some(3),
+        max_length: Some(10.0),
+        max_depth: Some(2.0),
+        max_fixes: Some(3.0),
         allow_truncation: Some(false),
     };
     let got = options_from_js(Some(given));
@@ -29,7 +29,7 @@ fn options_override_every_field() {
 fn options_keep_defaults_for_missing_fields() {
     let given = RepairOptionsJs {
         max_length: None,
-        max_depth: Some(7),
+        max_depth: Some(7.0),
         max_fixes: None,
         allow_truncation: None,
     };
@@ -73,4 +73,24 @@ fn only_unrepairable_and_blank_input_are_soft_failures() {
     assert!(is_soft_failure(&unrepairable));
     assert!(!is_soft_failure(&blank));
     assert!(!is_soft_failure(&deep));
+}
+
+#[test]
+fn options_fall_back_to_defaults_for_invalid_values() {
+    let defaults = RepairOptions::default();
+    for value in [0.0, -1.0, 1.5, f64::NAN, f64::INFINITY] {
+        let given = RepairOptionsJs {
+            max_length: Some(value),
+            max_depth: Some(value),
+            max_fixes: Some(value),
+            allow_truncation: None,
+        };
+        let got = options_from_js(Some(given));
+        assert_eq!(
+            got.max_length, defaults.max_length,
+            "max_length for {value}"
+        );
+        assert_eq!(got.max_depth, defaults.max_depth, "max_depth for {value}");
+        assert_eq!(got.max_fixes, defaults.max_fixes, "max_fixes for {value}");
+    }
 }
