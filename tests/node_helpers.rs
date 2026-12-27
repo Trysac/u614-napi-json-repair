@@ -65,13 +65,13 @@ fn errors_start_with_their_code_and_hold_the_offset() {
 }
 
 #[test]
-fn only_unrepairable_and_blank_input_are_soft_failures() {
+fn unrepairable_and_blank_input_are_soft_failures_and_limits_are_not() {
     let options = RepairOptions::default();
     let unrepairable = repair("Sure: 42", &options).unwrap_err();
     let blank = repair("  ", &options).unwrap_err();
     let deep = repair(&"[".repeat(1000), &options).unwrap_err();
     assert!(is_soft_failure(&unrepairable));
-    assert!(!is_soft_failure(&blank));
+    assert!(is_soft_failure(&blank));
     assert!(!is_soft_failure(&deep));
 }
 

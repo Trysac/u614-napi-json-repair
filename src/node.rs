@@ -89,7 +89,7 @@ pub fn error_to_napi(error: &RepairError) -> Error {
 /// Tells whether `tryRepairJson` answers `null` instead of throwing for this error.
 #[must_use]
 pub fn is_soft_failure(error: &RepairError) -> bool {
-    matches!(error.code, ErrorCode::Unrepairable)
+    matches!(error.code, ErrorCode::Unrepairable | ErrorCode::EmptyInput)
 }
 
 fn build_result<'env>(env: &'env Env, repaired: &Repaired) -> napi::Result<Object<'env>> {
