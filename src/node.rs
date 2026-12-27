@@ -1,7 +1,7 @@
 //! Node.js bindings. They only convert types and errors; the repair logic lives in
 //! [`crate::repair`].
 
-use napi::bindgen_prelude::{Function, JsObjectValue, Object, Unknown};
+use napi::bindgen_prelude::{Array, Function, JsObjectValue, Object, Unknown};
 use napi::{Env, Error, Status};
 use napi_derive::napi;
 
@@ -92,8 +92,21 @@ pub fn is_soft_failure(error: &RepairError) -> bool {
     matches!(error.code, ErrorCode::Unrepairable | ErrorCode::EmptyInput)
 }
 
+/// Builds the JavaScript array of fixes directly, without the intermediate Rust copies.
+fn fixes_array<'env>(env: &'env Env, repaired: &Repaired) -> napi::Result<Array<'env>> {
+    let mut array = env.create_array(u32::try_from(repaired.fixes.len()).unwrap_or(u32::MAX))?;
+    for (index, fix) in repaired.fixes.iter().enumerate() {
+        let mut item = Object::new(env)?;
+        item.set("kind", env.create_string(fix.kind.as_str())?)?;
+        item.set("offset", u32::try_from(fix.offset).unwrap_or(u32::MAX))?;
+        item.set("detail", env.create_string(fix.detail)?)?;
+        array.set(u32::try_from(index).unwrap_or(u32::MAX), item)?;
+    }
+    Ok(array)
+}
+
 fn build_result<'env>(env: &'env Env, repaired: Repaired) -> napi::Result<Object<'env>> {
-    let fixes = fixes_to_js(&repaired);
+    let fixes = fixes_array(env, &repaired)?;
     let global = env.get_global()?;
     let json: Object<'env> = global.get_named_property("JSON")?;
     let parse: Function<'env, String, Unknown<'env>> = json.get_named_property("parse")?;

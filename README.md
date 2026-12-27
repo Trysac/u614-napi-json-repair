@@ -111,17 +111,19 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and its limits.
 
 ## Performance
 
-Measured on one machine, release build of this crate against the TypeScript `json-repair` package (`repairJson`, median of 11 timed runs of the per-call mean, lower is better). The inputs are small (30 characters), medium (17 KB, 400 objects) and large (661 KB, 20 000 objects) malformed JSON documents with trailing commas, unquoted keys and `true`/`false` as in the fixture. The large case passes `maxFixes: 1e9` because the default fix limit is 10 000.
+Measured on one machine, same session, with three layers timed separately: the pure Rust core (`repair`, no Node), the TypeScript `json-repair` package (`repairJson`) and this crate through Node (`repairJson`, napi build). Each value is the median of 11 timed runs of the per-call mean. The inputs are generated: small (35 characters), medium (15 382 characters, about 400 objects) and large (837 782 characters, 20 000 objects) malformed JSON with trailing commas, unquoted keys and `True`/`False`. They are not the fixture used in earlier revisions of this table, so numbers are not comparable with those. The large case passes `maxFixes: 1e9` because the default fix limit is 10 000. Fix counts: small 6, medium 1 601, large 80 001.
 
-| Input | Characters | json-repair (TS), ms per call | this crate (napi), ms per call | TS time / napi time |
+| Input | TS json-repair, ms per call | Pure Rust core, ms per call | this crate (napi), ms per call | TS time / napi time |
 | --- | ---: | ---: | ---: | ---: |
-| small | 31 | 0.0016 ms | 0.0077 ms | 0.20x |
-| medium | 17 381 | 0.4443 ms | 1.2297 ms | 0.36x |
-| large | 661 483 | 23.7325 ms | 62.9139 ms | 0.38x |
+| small | 0.0023 | 0.0022 | 0.0104 | 0.22x |
+| medium | 0.5886 | 0.4307 | 1.4383 | 0.41x |
+| large | 25.8008 | 26.3058 | 74.8003 | 0.34x |
 
-Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable (`cargo rustc --release --lib --crate-type cdylib`), json-repair as in the `u002` repository at the time of measurement. The napi binary was built from commit `0673865` (the last code change before this README edit) with `cargo rustc --release --lib --crate-type cdylib` and copied to `napi_json_repair.node`. The ratio is json-repair time divided by this crate's time: a ratio below 1 means this crate is slower, so 0.20x means this crate takes about 5 times as long as json-repair.
+Before the work in this section (commit `ad9f3af`, same method and inputs): core small 0.0038, medium 0.8125, large 42.5643 ms; napi small 0.0129, medium 1.9294, large 109.6731 ms. Changes since: objects build their key index only past 16 members (`src/repair.rs`), the output text is no longer cloned in `build_result` (`src/node.rs`), and the fixes array is built directly with napi objects (`fixes_array` in `src/node.rs`).
 
-No speed gain was found on this machine: the napi build is slower than the TypeScript package for every size measured. The measurement does not separate the cost of the N-API string conversion from the repair itself.
+Where the time goes: the core is now as fast as json-repair at medium and large. On large, the napi layer adds about 48 ms, and that cost is creating 80 001 JavaScript objects with three properties each, which the result shape requires. `JSON.parse` of the output adds about 2 ms. This crate is slower than json-repair for every size measured here, and this table does not show a way to close that gap without changing the `fixes` result shape. That is inferred from the breakdown, not measured in isolation.
+
+Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable, json-repair from the `u002` repository loaded with `--experimental-strip-types`. The napi binary was built with `cargo rustc --locked --release --lib --crate-type cdylib` and loaded as `napi_json_repair.node`. The ratio is json-repair time divided by this crate's time: a ratio below 1 means this crate is slower.
 
 ## How to verify
 
