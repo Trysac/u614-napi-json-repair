@@ -238,14 +238,34 @@ struct ObjFrame {
     key: Option<(String, usize)>,
 }
 
+/// Objects with at most this many members are searched linearly; the key index is built only
+/// beyond it, so small objects allocate no hash table and no key copies.
+const LINEAR_MEMBERS: usize = 16;
+
 impl ObjFrame {
     /// Stores a member; returns true when the key existed and its value was replaced.
     fn insert(&mut self, key: String, value: Value) -> bool {
-        if let Some(&index) = self.index.get(&key) {
-            self.entries[index].1 = value;
+        let indexed = !self.index.is_empty();
+        let found = if indexed {
+            self.index.get(&key).copied()
+        } else {
+            self.entries.iter().position(|(k, _)| *k == key)
+        };
+        if let Some(position) = found {
+            self.entries[position].1 = value;
             return true;
         }
-        self.index.insert(key.clone(), self.entries.len());
+        if !indexed && self.entries.len() >= LINEAR_MEMBERS {
+            self.index = self
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(i, (k, _))| (k.clone(), i))
+                .collect();
+        }
+        if !self.index.is_empty() {
+            self.index.insert(key.clone(), self.entries.len());
+        }
         self.entries.push((key, value));
         false
     }

@@ -92,15 +92,16 @@ pub fn is_soft_failure(error: &RepairError) -> bool {
     matches!(error.code, ErrorCode::Unrepairable | ErrorCode::EmptyInput)
 }
 
-fn build_result<'env>(env: &'env Env, repaired: &Repaired) -> napi::Result<Object<'env>> {
+fn build_result<'env>(env: &'env Env, repaired: Repaired) -> napi::Result<Object<'env>> {
+    let fixes = fixes_to_js(&repaired);
     let global = env.get_global()?;
     let json: Object<'env> = global.get_named_property("JSON")?;
     let parse: Function<'env, String, Unknown<'env>> = json.get_named_property("parse")?;
     let value: Unknown<'env> = parse.call(repaired.text.clone())?;
     let mut result = Object::new(env)?;
     result.set("value", value)?;
-    result.set("text", repaired.text.clone())?;
-    result.set("fixes", fixes_to_js(repaired))?;
+    result.set("text", repaired.text)?;
+    result.set("fixes", fixes)?;
     Ok(result)
 }
 
@@ -119,7 +120,7 @@ pub fn repair_json(
     let result = repair(&text, &options_from_js(options));
     drop(text);
     match result {
-        Ok(repaired) => build_result(env, &repaired),
+        Ok(repaired) => build_result(env, repaired),
         Err(error) => Err(error_to_napi(&error)),
     }
 }
@@ -138,7 +139,7 @@ pub fn try_repair_json(
     let result = repair(&text, &options_from_js(options));
     drop(text);
     match result {
-        Ok(repaired) => build_result(env, &repaired).map(Some),
+        Ok(repaired) => build_result(env, repaired).map(Some),
         Err(error) if is_soft_failure(&error) => Ok(None),
         Err(error) => Err(error_to_napi(&error)),
     }
