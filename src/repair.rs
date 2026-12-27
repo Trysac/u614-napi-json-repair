@@ -1099,12 +1099,15 @@ fn classify_number(literal: &str) -> (String, Option<&'static str>) {
     if value.is_infinite() {
         return out_of_range;
     }
-    let (digits, point) = literal_canon(literal);
+    let (digits, _) = literal_canon(literal);
     if matches!(value.classify(), FpCategory::Zero) {
         return (String::from("0"), zero_detail(literal, &digits));
     }
-    let (short, short_point) = shortest_digits(value);
-    let exact = short == digits && short_point == point;
+    let (short, _) = shortest_digits(value);
+    // The literal and the shortest form name the same double. When both have the
+    // same digit count the literal loses nothing, even if the two tie-breaks pick
+    // different last digits (serde_json writes ...196.12 where Rust prints ...196.13).
+    let exact = digits.len() <= short.len();
     let detail = if exact { None } else { Some("precision") };
     (js_number(value), detail)
 }

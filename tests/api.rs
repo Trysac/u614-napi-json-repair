@@ -48,6 +48,7 @@ fn valid_json_is_returned_verbatim() {
         " [] ",
         r#""s""#,
         "[1.0, 1e2, 0.1]",
+        "[220046607042196.12]",
     ];
     for input in inputs {
         let out = run(input);
