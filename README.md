@@ -111,15 +111,15 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and its limits.
 
 ## Performance
 
-Measured on one machine, release build of this crate against the TypeScript `json-repair` package (`repairJson`, mean time per call, lower is better). The inputs are small (30 characters), medium (17 KB, 400 objects) and large (661 KB, 20 000 objects) malformed JSON documents with trailing commas, unquoted keys and `true`/`false` as in the fixture. The large case passes `maxFixes: 1e9` because the default fix limit is 10 000.
+Measured on one machine, release build of this crate against the TypeScript `json-repair` package (`repairJson`, median of 11 timed runs of the per-call mean, lower is better). The inputs are small (30 characters), medium (17 KB, 400 objects) and large (661 KB, 20 000 objects) malformed JSON documents with trailing commas, unquoted keys and `true`/`false` as in the fixture. The large case passes `maxFixes: 1e9` because the default fix limit is 10 000.
 
 | Input | Characters | json-repair (TS) | this crate (napi) | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| small | 30 | 0.0055 ms | 0.0225 ms | 0.25x |
-| medium | 17 380 | 1.64 ms | 4.76 ms | 0.34x |
-| large | 661 482 | 84.3 ms | 236.0 ms | 0.36x |
+| small | 31 | 0.0021 ms | 0.0122 ms | 0.18x |
+| medium | 17 381 | 0.6944 ms | 1.9771 ms | 0.35x |
+| large | 661 483 | 28.1551 ms | 71.835 ms | 0.39x |
 
-Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable (`cargo rustc --release --lib --crate-type cdylib`), json-repair as in the `u002` repository at the time of measurement.
+Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable (`cargo rustc --release --lib --crate-type cdylib`), json-repair as in the `u002` repository at the time of measurement. The napi binary was not rebuilt for this table; the soft-failure change in commit `1572759` does not touch the repair path.
 
 No speed gain was found on this machine: the napi build is slower than the TypeScript package for every size measured. The measurement does not separate the cost of the N-API string conversion from the repair itself.
 
