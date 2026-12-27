@@ -115,11 +115,11 @@ Measured on one machine, release build of this crate against the TypeScript `jso
 
 | Input | Characters | json-repair (TS) | this crate (napi) | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| small | 31 | 0.0021 ms | 0.0122 ms | 0.18x |
-| medium | 17 381 | 0.6944 ms | 1.9771 ms | 0.35x |
-| large | 661 483 | 28.1551 ms | 71.835 ms | 0.39x |
+| small | 31 | 0.0015 ms | 0.0086 ms | 0.18x |
+| medium | 17 381 | 0.5753 ms | 1.6398 ms | 0.35x |
+| large | 661 483 | 38.4601 ms | 106.754 ms | 0.36x |
 
-Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable (`cargo rustc --release --lib --crate-type cdylib`), json-repair as in the `u002` repository at the time of measurement. The napi binary was not rebuilt for this table; the soft-failure change in commit `1572759` does not touch the repair path.
+Machine: Intel Core Ultra 7 258V, 32 GB RAM, Windows 11. Versions: Node.js 26.13.0, Rust stable (`cargo rustc --release --lib --crate-type cdylib`), json-repair as in the `u002` repository at the time of measurement. The napi binary was built from commit `cdf4c5b` with `cargo rustc --release --lib --crate-type cdylib` and copied to `napi_json_repair.node`. Ratio is json-repair time divided by this crate's time: below 1 means this crate is slower.
 
 No speed gain was found on this machine: the napi build is slower than the TypeScript package for every size measured. The measurement does not separate the cost of the N-API string conversion from the repair itself.
 
