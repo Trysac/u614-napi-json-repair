@@ -1,0 +1,16 @@
+# napi-json-repair
+
+> Repairs broken JSON from language models with a Rust core and a Node.js binding that keeps the API and the fix list of json-repair Rust crate `trysac-napi-json-repair`, library `napi_json_repair`, MIT licensed,
+> Rust >= 1.88 (edition 2024), standard library only.
+
+## Docs
+
+- [README](README.md): problem, install, usage example
+- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
+- [Architecture](docs/ARCHITECTURE.md): shape of the crate and its public API
+- [Testing](docs/TESTING.md): how to run and extend the tests
+
+## Optional
+
+- [Stack](docs/STACK.md): tools used and discarded
+- [Changelog](CHANGELOG.md): release history
