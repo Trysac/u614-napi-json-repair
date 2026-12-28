@@ -14,4 +14,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Documentation no longer says that the crate keeps the API and the fix list of `json-repair`: the README lists the inputs that only `json-repair` repairs and says that this crate is slower from Node.js.
 - Faster repair of objects with many members: keys are indexed only past 16 members, the output text is no longer copied in the Node binding, and the fixes are serialized once in Rust and parsed by the engine's `JSON.parse`. Behaviour and public API are unchanged. The README performance table now reports the core, TS and napi layers separately.

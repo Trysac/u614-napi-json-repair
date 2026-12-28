@@ -1,6 +1,6 @@
 # napi-json-repair
 
-Repairs broken JSON from language models with a Rust core and a Node.js binding that keeps the API and the fix list of `json-repair`. Repairing a large answer in plain JavaScript blocks the event loop, and other native parsers do not report what they changed. This crate reports every change as a `Fix` with a kind, a UTF-16 offset and a detail.
+Repairs broken JSON from language models with a Rust core and a Node.js binding. It reports every change as a `Fix` with a kind, a UTF-16 offset and a detail. The Node.js functions are synchronous, so a large repair blocks the event loop while it runs.
 
 ## Installation
 
@@ -25,7 +25,7 @@ assert_eq!(out.fixes[0].kind.as_str(), "close");
 assert_eq!(out.fixes[0].offset, 18);
 ```
 
-Valid JSON comes back with `text` equal to the input and no fixes. After any fix, `text` is compact JSON, with numbers written as `JSON.stringify` writes them.
+Valid JSON comes back with `text` equal to the input and no fixes. The exceptions are numbers that lose information and duplicate keys, which are rewritten and reported, and lone surrogate escapes, which are rejected. After any fix, `text` is compact JSON, with numbers written as `JSON.stringify` writes them.
 
 ## Node.js
 
@@ -57,9 +57,21 @@ console.log(tryRepairJson("Sure: 42")); // null
 
 The Node.js binding is not exercised by `cargo test`; check it with the built file.
 
-## Why not json-repair
+## Compared with json-repair
 
-`json-repair` runs in JavaScript, so a large repair runs on the event loop of the calling process. This crate does the work in native code and returns every change as a `Fix`. Its API and fix list follow `json-repair`; the error reporting differs as described above.
+This crate was built to be faster than the TypeScript package [`json-repair`](https://github.com/Trysac/u002-json-repair) (`u002-json-repair`). It is not: see [Performance](#performance). From Node.js, prefer `json-repair`, which is faster and repairs more. This crate is for Rust programs that need the same kind of repair without a JavaScript runtime.
+
+It is not a drop-in replacement. The function names and the shape of the result are the same, but these inputs are repaired by `json-repair` and are `UNREPAIRABLE` here:
+
+| Input | Example |
+|---|---|
+| Strings in single quotes | `{'a': 'b'}` |
+| Numbers outside the JSON grammar | `+1`, `.5`, `5.`, `007` |
+| Input cut inside a number or a literal | `{"a":1.`, `{"a":tru` |
+| Lone surrogate escapes | `"\ud800"` |
+| Keys in typographic quotes | `{“a”:1}` |
+
+Some `detail` texts differ (`newline` here, `raw control character` there), errors are plain `Error` objects, and numbers that lose information are rewritten and reported here while `json-repair` leaves them as they are.
 
 ## Public API
 

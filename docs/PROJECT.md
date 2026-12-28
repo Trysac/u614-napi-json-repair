@@ -2,7 +2,7 @@
 
 ## Objective
 
-Repairs broken JSON from language models with a Rust core and a Node.js binding that keeps the API and the fix list of `json-repair`.
+Repairs broken JSON from language models with a Rust core and a Node.js binding, and reports every change. The aim of being faster than `json-repair` from Node.js was not reached; see Performance in the README.
 
 ## Scope
 
