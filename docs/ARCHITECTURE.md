@@ -1,31 +1,37 @@
 # Architecture
 
-## Purpose
+`napi-json-repair` has a pure core and a thin binding.
 
-`trysac-napi-json-repair` is a small, dependency-free Rust library: Repairs broken JSON from language models with a Rust core and a Node.js binding that keeps the API and the fix list of json-repair
+| Module | Role |
+|---|---|
+| `src/repair.rs` | The engine: options, fixes, errors, the parser and the writer. No I/O and no global state. |
+| `src/node.rs` | The Node.js binding: converts options, fixes and errors, and builds the result object. It holds no repair logic. |
+| `src/lib.rs` | Declares both modules and includes the README as crate documentation, so its Rust example runs as a doc test. |
 
-## Shape
+## The parser
 
-```text
-caller code --> crate napi_json_repair (src/lib.rs)
-                    |
-                    +-- pure functions, no I/O, no global mutable state
-                    +-- private modules under src/ (optional)
-```
+The parser reads the input as bytes and keeps its own stack of open arrays and objects in the heap. A mode value records what is expected next (a value, a key, a colon, a comma or a closing bracket), so nesting never uses the call stack. The depth limit applies to that stack. The writer that produces compact JSON also uses an explicit work list.
 
-- **Public API**: every `pub` item reachable from `src/lib.rs`. Private modules and `pub(crate)` items
-  may change without a major version.
-- **Errors**: invalid input returns `Err` with the crate's `Error` enum (`#[non_exhaustive]`, so new
-  variants are not breaking). The library never panics on input, prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept a trait (`std::io::Read` or a small custom
-  one) instead of opening resources, and record the choice in an ADR.
-- **Safety**: `unsafe` code is forbidden by the crate's lints.
+Every repair is recorded as a fix with a byte position. At the end the fixes are sorted stably by position, and the byte positions are converted to UTF-16 units in one pass over the input.
 
-## Quality contract
+## Output
 
-`scripts/check` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+When no fix was needed, the input is returned unchanged. Otherwise the tree is written as compact JSON, with string escapes as `JSON.stringify` writes them and numbers formatted like `Number.prototype.toString`. Duplicate keys keep the position of the first occurrence and the value of the last.
 
-## Decisions
+## Limits
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+| Limit | Default | Error |
+|---|---|---|
+| `max_length` (bytes) | 1000000 | `INPUT_TOO_LARGE` |
+| `max_depth` | 512, capped at 4096 | `MAX_DEPTH` |
+| `max_fixes` | 10000 | `TOO_MANY_FIXES` |
+
+Errors carry a stable code and an offset. Their messages never contain the input.
+
+## Node.js value
+
+The binding passes the repaired text to the `JSON.parse` of the JavaScript engine, so `value` is what JavaScript builds from `text`.
+
+## Known limits
+
+Lone surrogate escapes are rejected, because a Rust string cannot hold them. `tryRepairJson` returns `null` only for `UNREPAIRABLE` and `EMPTY_INPUT`.

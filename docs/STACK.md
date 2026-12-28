@@ -4,21 +4,13 @@
 
 | Tool | Why |
 |---|---|
-| Rust stable, edition 2024 | `rust-version` 1.88; one toolchain covers build, test, docs and format. |
-| Cargo + Cargo.lock | Built-in dependency management with crates.io checksums; gates build with `--locked`. |
-| rustfmt + clippy | The canonical formatter and linter (`all` and `pedantic`, `-D warnings`). |
-| cargo test + proptest | Integration, doc and property-based tests. |
-| cargo-llvm-cov | Line coverage from rustc's own instrumentation; runs on Linux, Windows and in containers. |
-| cargo-audit | RustSec advisories for every crate in `Cargo.lock`. |
-| Semgrep CE + OSV-Scanner | The factory's own rules; OSV advisories over `Cargo.lock`. |
-| gitleaks | Secret scanning locally and in CI. |
-| GitHub Actions + Dependabot | Thin CI wrapper over the local gates; weekly dependency updates. |
+| Rust, edition 2024 | `rust-version` 1.88. The core uses the standard library only. |
+| Cargo and `Cargo.lock` | Builds and dependency management. |
+| napi 3 and napi-derive 3 | Node.js binding in `src/node.rs`. |
+| serde_json 1 (dev) | Writes random JSON values in the property tests. |
+| proptest 1 (dev) | Property-based tests in `tests/api.rs`. |
+| rustfmt and clippy | Formatting and linting; the README commands run clippy with `-D warnings`. |
 
 ## Discarded
 
-| Tool | Why not |
-|---|---|
-| cargo-tarpaulin | Its default engine needs ptrace (a seccomp change in Docker); llvm-cov does not. |
-| cargo-deny | cargo-audit covers advisories; licenses and bans can be added via ADR. |
-| cargo-fuzz | Needs nightly Rust; add a `fuzz/` target via ADR when a parser warrants it. |
-| Makefile / shell scripts for gates | Not portable to Windows; the gates are a Rust program in `scripts/check`. |
+The specification records no discarded tools.
